@@ -98,7 +98,10 @@ RUN curl -fsSL https://antigravity.google/cli/install.sh | \
     bash -s -- --dir /usr/local/bin
 
 # Install Java 21 via dnf
-RUN dnf install -y java-21-openjdk-headless java-21-openjdk-devel && \
+# The base image carries an EPEL repo whose metalink (mirrors.fedoraproject.org)
+# 503s now and then. Layers that install only UBI packages tolerate that;
+# the one layer that needs EPEL (ncdu/fzf/screen, below) retries instead.
+RUN dnf install -y --setopt=epel.skip_if_unavailable=true java-21-openjdk-headless java-21-openjdk-devel && \
     dnf clean all
 
 # Set Java 21 as the system default for mpc plugin support
@@ -109,16 +112,19 @@ ENV PATH=/usr/lib/jvm/java-21-openjdk/bin:$PATH
 RUN java -version && javac -version
 
 # Install essential CLI tools for Claude Code context management
-RUN dnf install -y \
-    ncdu \
-    fzf \
-    screen \
+# These come from EPEL, so an unavailable EPEL must fail the layer — after retries.
+RUN for attempt in 1 2 3 4 5; do \
+        dnf install -y ncdu fzf screen && break; \
+        [ "$attempt" = 5 ] && exit 1; \
+        echo "dnf attempt $attempt failed; retrying in $((attempt * 20))s"; \
+        dnf clean metadata; sleep $((attempt * 20)); \
+    done \
     && dnf clean all
 
 # Install Chrome for Testing (Google's official distribution for automated testing)
 # Provides a stable, headless-capable Chrome binary for npm/Karma tests
 # Note: wget is already in base image, just need unzip temporarily
-RUN dnf install -y unzip && \
+RUN dnf install -y --setopt=epel.skip_if_unavailable=true unzip && \
     wget -q https://nexus.ethosengine.com/repository/googleapis-proxy/chrome-for-testing-public/131.0.6778.87/linux64/chrome-linux64.zip && \
     unzip -q chrome-linux64.zip -d /opt/ && \
     rm chrome-linux64.zip && \
@@ -127,7 +133,7 @@ RUN dnf install -y unzip && \
     dnf clean all
 
 # Install Chrome runtime dependencies for graphics rendering
-RUN dnf install -y \
+RUN dnf install -y --setopt=epel.skip_if_unavailable=true \
     libdrm \
     mesa-libgbm \
     && dnf clean all
