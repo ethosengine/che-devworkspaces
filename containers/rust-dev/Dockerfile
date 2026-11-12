@@ -76,8 +76,17 @@ RUN mkdir -p /opt/rust/rustup /opt/rust/cargo && \
 
 # Install Rust as user
 USER user
+# Pinned, not `stable`: the elohim gates key on `rustc -vV` and host-compatibility posture B
+# makes build keys equal only with equal compilers, so every device must get the same rustc.
+# RUST_TOOLCHAIN tracks the monorepo pin (genesis/agentic/pool-policy.json RUSTUP_TOOLCHAIN).
+# RUST_TOOLCHAIN_PREVIOUS stays installed so a workspace rebuilt before the monorepo pin moves
+# can still run its gates; drop it once elohim dev pins RUST_TOOLCHAIN.
+ARG RUST_TOOLCHAIN=1.100.0
+ARG RUST_TOOLCHAIN_PREVIOUS=1.96.1
 RUN curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | \
-    sh -s -- -y --default-toolchain stable --no-modify-path
+    sh -s -- -y --default-toolchain ${RUST_TOOLCHAIN} --no-modify-path
+RUN rustup toolchain install ${RUST_TOOLCHAIN_PREVIOUS} --profile minimal \
+      --component rustfmt --component clippy --target wasm32-unknown-unknown
 
 # Install common Rust components
 RUN rustup component add rust-analyzer rustfmt clippy
@@ -86,7 +95,9 @@ RUN rustup component add rust-analyzer rustfmt clippy
 RUN rustup target add wasm32-unknown-unknown
 
 # Verify Rust installation
-RUN rustc --version && cargo --version && rust-analyzer --version && \
+RUN rustc --version | grep -q "^rustc ${RUST_TOOLCHAIN} " && \
+    rustup run ${RUST_TOOLCHAIN_PREVIOUS} rustc --version && \
+    rustc --version && cargo --version && rust-analyzer --version && \
     rustup target list --installed | grep wasm32
 
 # ============================================================================
