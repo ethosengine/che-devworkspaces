@@ -110,11 +110,27 @@ spec:
                     sh """#!/bin/bash
                         set -euo pipefail
                         AUTH_B64=\$(printf '%s:%s' "\$HARBOR_USERNAME" "\$HARBOR_PASSWORD" | base64 -w0)
-                        STATUS=\$(curl -sS -o /dev/null -w '%{http_code}' -X POST \\
-                            -H "Authorization: Basic \$AUTH_B64" \\
-                            -H 'Content-Type: application/json' \\
-                            -d '{"name":"${config.promoteTag}"}' \\
-                            "https://harbor.ethosengine.com/api/v2.0/projects/${project}/repositories/${config.imageName}/artifacts/${config.candidateTag}/tags")
+                        API="https://harbor.ethosengine.com/api/v2.0/projects/${project}/repositories/${config.imageName}/artifacts"
+                        create_tag() {
+                            curl -sS -o /dev/null -w '%{http_code}' -X POST \\
+                                -H "Authorization: Basic \$AUTH_B64" \\
+                                -H 'Content-Type: application/json' \\
+                                -d '{"name":"${config.promoteTag}"}' \\
+                                "\$API/${config.candidateTag}/tags"
+                        }
+                        STATUS=\$(create_tag)
+                        # Harbor answers 409 when the promote tag already exists on SOME artifact: a
+                        # POST adds a tag but never moves one, so every promotion after the first
+                        # failed here. Delete the tag wherever it points (Harbor accepts the tag itself
+                        # as the artifact reference, so no digest parsing) and create it on the
+                        # candidate. The tag is absent for the seconds in between.
+                        if [ "\$STATUS" = "409" ]; then
+                            DEL=\$(curl -sS -o /dev/null -w '%{http_code}' -X DELETE \\
+                                -H "Authorization: Basic \$AUTH_B64" \\
+                                "\$API/${config.promoteTag}/tags/${config.promoteTag}")
+                            echo "moving ${config.promoteTag}: DELETE from its previous artifact returned HTTP \$DEL"
+                            STATUS=\$(create_tag)
+                        fi
                         if [ "\$STATUS" != "201" ]; then
                             echo "❌ Harbor tag create returned HTTP \$STATUS"
                             exit 1
