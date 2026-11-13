@@ -13,8 +13,10 @@ pipeline {
     agent none
 
     parameters {
-        string(name: 'BASE_TAG', defaultValue: 'latest',
-               description: 'udi-plus tag to build from (use dated tag after udi-plus rebuild)')
+        choice(name: 'VARIANT', choices: ['default', 'v2'],
+               description: 'default = the UBI10 chain on latest. v2 = the x86-64-v2 chain (runs on shem): tags are v2-prefixed, latest is never touched, and v2-latest moves only after the smoke on shem passes.')
+        string(name: 'BASE_TAG', defaultValue: '',
+               description: 'Leave empty: the udi-plus tag follows VARIANT (default -> latest, v2 -> v2-latest). Set it only to build from a dated tag; it must match VARIANT.')
         booleanParam(name: 'FORCE_BUILD', defaultValue: false,
                      description: 'Force rebuild')
         booleanParam(name: 'SKIP_PUSH', defaultValue: false,
@@ -23,8 +25,6 @@ pipeline {
                      description: 'Skip security scanning')
         booleanParam(name: 'SKIP_SMOKE_TESTS', defaultValue: false,
                      description: 'Skip smoke tests')
-        choice(name: 'VARIANT', choices: ['default', 'v2'],
-               description: 'default = the UBI10 chain on latest. v2 = the x86-64-v2 chain (runs on shem): tags are v2-prefixed, latest is never touched, and v2-latest moves only after the smoke on shem passes.')
     }
 
     stages {
@@ -98,18 +98,21 @@ pipeline {
                     steps {
                         container('builder') {
                             script {
-                                if (params.VARIANT == 'v2' && !params.BASE_TAG.startsWith('v2-')) {
-                                    error("VARIANT=v2 needs a v2- BASE_TAG (e.g. v2-latest), got '${params.BASE_TAG}'")
+                                // BASE_TAG follows VARIANT unless set explicitly (empty = derived).
+                                def baseTag = params.BASE_TAG?.trim() ?: (params.VARIANT == 'v2' ? 'v2-latest' : 'latest')
+                                echo "Base tag: ${baseTag} (VARIANT=${params.VARIANT})"
+                                if (params.VARIANT == 'v2' && !baseTag.startsWith('v2-')) {
+                                    error("VARIANT=v2 needs a v2- BASE_TAG (e.g. v2-latest, or leave it empty), got '${baseTag}'")
                                 }
-                                if (params.VARIANT != 'v2' && params.BASE_TAG.startsWith('v2-')) {
-                                    error("BASE_TAG '${params.BASE_TAG}' is a v2 tag; set VARIANT=v2")
+                                if (params.VARIANT != 'v2' && baseTag.startsWith('v2-')) {
+                                    error("BASE_TAG '${baseTag}' is a v2 tag; set VARIANT=v2 or leave BASE_TAG empty")
                                 }
                                 def result = buildDevspaceImage(
                                     imageName: 'udi-plus-mem',
                                     dockerfile: 'containers/udi-plus-mem',
                                     registry: 'harbor.ethosengine.com/devspaces',
-                                    baseImage: "harbor.ethosengine.com/devspaces/udi-plus:${params.BASE_TAG}",
-                                    buildArgs: [BASE_TAG: params.BASE_TAG],
+                                    baseImage: "harbor.ethosengine.com/devspaces/udi-plus:${baseTag}",
+                                    buildArgs: [BASE_TAG: baseTag],
                                     skipBaseImageCheck: true,  // controlled via BASE_TAG parameter
                                     tagPrefix: params.VARIANT == 'v2' ? 'v2-' : '',
                                     holdLatest: params.VARIANT == 'v2',
