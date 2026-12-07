@@ -91,8 +91,10 @@ USER user
 # Pinned, not `stable`: the elohim gates key on `rustc -vV` and host-compatibility posture B
 # makes build keys equal only with equal compilers, so every device must get the same rustc.
 # RUST_TOOLCHAIN tracks the monorepo pin (genesis/agentic/pool-policy.json RUSTUP_TOOLCHAIN).
-# RUST_TOOLCHAIN_PREVIOUS stays installed so a workspace rebuilt before the monorepo pin moves
-# can still run its gates; drop it once elohim dev pins RUST_TOOLCHAIN.
+# RUST_TOOLCHAIN_PREVIOUS stays installed for the conductor fork: elohim dev pins 1.100.0
+# (since regenesis-2), but elohim/holochain-conductor's rust-toolchain.toml still names
+# 1.96.1, and the household mesh builds the conductor in the workspace. Drop it when that
+# fork's toolchain file moves to RUST_TOOLCHAIN.
 ARG RUST_TOOLCHAIN=1.100.0
 ARG RUST_TOOLCHAIN_PREVIOUS=1.96.1
 RUN curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | \
