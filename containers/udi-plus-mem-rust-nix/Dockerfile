@@ -50,9 +50,20 @@ RUN dnf install -y \
 # bindgen (used by wasmer and datachannel-sys) loads libclang.so at build time.
 ENV LIBCLANG_PATH=/usr/lib64
 
-# Install just command runner
+# Install just command runner, pinned.
+# JUST_VERSION tracks the monorepo pin (elohim genesis/orchestrator/gate-recipe-key.mjs
+# PINNED_JUST): the gates close their nested-Just lookup only on that exact version, and an
+# unpinned install took 1.59.0 on 2026-11-13 and 2026-12-01, which reddens gate-recipe-key
+# tests on every workspace rebuilt since (elohim backlog steward-device-arrival rows 178, 228).
+# JUST_SHA256 is the sha256 of the installed binary (install.sh extracts it from
+# just-<v>-x86_64-unknown-linux-musl.tar.gz), read from a 1.58.0 install on shem.
+ARG JUST_VERSION=1.58.0
+ARG JUST_SHA256=3ad66571feae522db2cad31b9613bf21035b8a06d2738d6fc8fe6089856f2042
 RUN curl --proto '=https' --tlsv1.2 -sSf https://just.systems/install.sh \
-    | bash -s -- --to /usr/local/bin
+    | bash -s -- --tag "${JUST_VERSION}" --to /usr/local/bin \
+ && echo "${JUST_SHA256}  /usr/local/bin/just" | sha256sum -c - \
+ && /usr/local/bin/just --version | grep -qx "just ${JUST_VERSION}" \
+ && /usr/local/bin/just --version
 
 # sccache — Rust compilation cache backed by Garage S3 (creds via consuming devfile).
 ARG SCCACHE_VERSION=v0.15.0
