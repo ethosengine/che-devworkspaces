@@ -87,7 +87,18 @@ RUN npm install -g @anthropic-ai/claude-code
 # Install OpenAI Codex CLI globally via npm (installs to /usr/local/bin/codex)
 # Same rationale as Claude Code above: the standalone installer (chatgpt.com/codex/install.sh)
 # drops the binary in ~/.local/bin, which PVC mounts wipe in Che. npm-global survives.
-RUN npm install -g @openai/codex
+#
+# PINNED to 0.175.0 (2026-12-10): codex-cli 0.176.0 needs AVX2. On shem (Xeon E5-2667,
+# Sandy Bridge, x86-64-v2, no AVX2) `codex exec` dies at once with "Illegal instruction"
+# (exit 132), while `codex --version` still works, so a version check does not catch it.
+# Measured on shem the same day: 0.175.0, 0.172.0 and 0.168.0 run `codex exec`; 0.176.0 does not.
+# This file builds both the default and the VARIANT=v2 (shem) chains, so the pin covers both.
+# REVISIT when a newer release runs on a host without AVX2. To check one on shem:
+#   npm install --prefix <scratch dir> @openai/codex@<ver>
+#   <scratch dir>/node_modules/.bin/codex exec --skip-git-repo-check "Reply OK" </dev/null; echo EXIT=$?
+# EXIT=132 means the release still needs AVX2: keep the pin. EXIT=0 means you can bump it.
+ARG CODEX_VERSION=0.175.0
+RUN npm install -g "@openai/codex@${CODEX_VERSION}" && codex --version
 
 # Install Google Antigravity CLI as a system-wide native binary.
 # Its official installer defaults to ~/.local/bin, which is shadowed by Che's
